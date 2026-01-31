@@ -2,17 +2,20 @@ class SnakeGame {
     constructor(canvasId) {
         this.canvas = document.getElementById(canvasId);
         this.ctx = this.canvas.getContext('2d');
-        this.gridSize = 20; // Size of each grid square
-        this.tileCount = this.canvas.width / this.gridSize;
+        this.gridSize = 25; // Slightly larger for better shape visibility
+        this.tileCount = Math.floor(this.canvas.width / this.gridSize);
 
         // Game State
         this.snake = [];
-        this.food = { x: 15, y: 15 };
+        this.food = { x: 15, y: 15, shape: 'square' };
         this.velocity = { x: 0, y: 0 };
         this.score = 0;
         this.highScore = localStorage.getItem('snakeHighScore') || 0;
-        this.gameInterval = null;
+        this.gameTimeout = null;
         this.isGameRunning = false;
+
+        // Shapes registry
+        this.availableShapes = ['square', 'circle', 'triangle', 'diamond'];
 
         // UI Elements
         this.scoreElement = document.getElementById('score');
@@ -22,9 +25,6 @@ class SnakeGame {
         this.finalScoreElement = document.getElementById('final-score');
         this.startBtn = document.getElementById('start-btn');
         this.restartBtn = document.getElementById('restart-btn');
-
-        // Audio (Optional Placeholder)
-        // this.eatSound = new Audio('eat.mp3');
 
         this.init();
     }
@@ -36,16 +36,17 @@ class SnakeGame {
         this.startBtn.addEventListener('click', () => this.startGame());
         this.restartBtn.addEventListener('click', () => this.startGame());
 
-        // Initial draw
+        // Initial setup
         this.resetGame();
         this.draw();
     }
 
     resetGame() {
+        // Initial snake: Head + 2 body parts. 
         this.snake = [
-            { x: 10, y: 10 },
-            { x: 10, y: 11 },
-            { x: 10, y: 12 }
+            { x: 10, y: 10, shape: 'square' },
+            { x: 10, y: 11, shape: 'square' },
+            { x: 10, y: 12, shape: 'square' }
         ];
         this.velocity = { x: 0, y: -1 }; // Start moving up
         this.score = 0;
@@ -61,13 +62,32 @@ class SnakeGame {
         this.startScreen.classList.remove('active');
         this.gameOverScreen.classList.remove('active');
 
-        // Game Loop
-        this.gameInterval = setInterval(() => this.update(), 100); // 10 FPS
+        // Start Game Loop
+        this.gameLoop();
+    }
+
+    gameLoop() {
+        if (!this.isGameRunning) return;
+
+        this.update();
+
+        // Calculate Speed
+        // Default slow speed: 150ms
+        // After score 100, speed up. 
+        // Formula: 150 - (score - 100) * multiplier
+        let delay = 150;
+        if (this.score > 100) {
+            // Cap minimum delay at 50ms so it's not impossible
+            // Decrease by 2ms for every point over 100
+            delay = Math.max(50, 150 - (this.score - 100) * 2);
+        }
+
+        this.gameTimeout = setTimeout(() => this.gameLoop(), delay);
     }
 
     gameOver() {
         this.isGameRunning = false;
-        clearInterval(this.gameInterval);
+        clearTimeout(this.gameTimeout);
 
         if (this.score > this.highScore) {
             this.highScore = this.score;
@@ -80,29 +100,35 @@ class SnakeGame {
     }
 
     update() {
-        const head = {
-            x: this.snake[0].x + this.velocity.x,
-            y: this.snake[0].y + this.velocity.y
+        const headParams = this.snake[0];
+        const newHead = {
+            x: headParams.x + this.velocity.x,
+            y: headParams.y + this.velocity.y,
+            shape: headParams.shape // Head temporarily inherits shape
         };
 
         // Check Wall Collision
-        if (head.x < 0 || head.x >= this.tileCount || head.y < 0 || head.y >= this.tileCount) {
+        if (newHead.x < 0 || newHead.x >= this.tileCount || newHead.y < 0 || newHead.y >= this.tileCount) {
             this.gameOver();
             return;
         }
 
         // Check Self Collision
         for (let i = 0; i < this.snake.length; i++) {
-            if (head.x === this.snake[i].x && head.y === this.snake[i].y) {
+            if (newHead.x === this.snake[i].x && newHead.y === this.snake[i].y) {
                 this.gameOver();
                 return;
             }
         }
 
-        this.snake.unshift(head); // Add new head
+        const isEating = (newHead.x === this.food.x && newHead.y === this.food.y);
 
-        // Check Food Collision
-        if (head.x === this.food.x && head.y === this.food.y) {
+        // Determine shape and handle eating
+        newHead.shape = isEating ? this.food.shape : 'square';
+
+        this.snake.unshift(newHead);
+
+        if (isEating) {
             this.score += 10;
             this.updateScore();
             this.placeFood();
@@ -116,55 +142,73 @@ class SnakeGame {
 
     draw() {
         // Clear Canvas
-        this.ctx.fillStyle = '#0a0a12'; // Maintain background
+        this.ctx.fillStyle = '#0a0a12';
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
-        // Draw Grid (Optional, handled by CSS mostly but can add here if needed)
-
         // Draw Food
-        this.ctx.fillStyle = '#ff0055';
-        this.ctx.shadowBlur = 15;
-        this.ctx.shadowColor = '#ff0055';
-        this.ctx.beginPath();
-        this.ctx.arc(
-            (this.food.x * this.gridSize) + (this.gridSize / 2),
-            (this.food.y * this.gridSize) + (this.gridSize / 2),
-            this.gridSize / 2 - 2,
-            0, Math.PI * 2
-        );
-        this.ctx.fill();
-        this.ctx.shadowBlur = 0; // Reset shadow
+        this.drawShape(this.food.x, this.food.y, this.food.shape, true);
 
         // Draw Snake
-        this.ctx.fillStyle = '#00ff88';
-        this.ctx.shadowBlur = 10;
-        this.ctx.shadowColor = '#00ff88';
-
         this.snake.forEach((part, index) => {
-            // Head is slightly different color or brightness?
-            if (index === 0) {
-                this.ctx.fillStyle = '#ccffdd';
-            } else {
-                this.ctx.fillStyle = '#00ff88';
-            }
+            // Apply glow
+            this.ctx.shadowBlur = 15;
+            this.ctx.shadowColor = '#00ff88';
 
-            this.ctx.fillRect(
-                part.x * this.gridSize + 1,
-                part.y * this.gridSize + 1,
-                this.gridSize - 2,
-                this.gridSize - 2
-            );
+            // Color differentiation
+            const isHead = index === 0;
+            const color = isHead ? '#ccffdd' : '#00ff88';
+
+            this.drawShape(part.x, part.y, part.shape, false, color);
         });
 
         this.ctx.shadowBlur = 0;
     }
 
+    drawShape(x, y, shape, isFood, colorOverride) {
+        const cx = x * this.gridSize + this.gridSize / 2;
+        const cy = y * this.gridSize + this.gridSize / 2;
+        const size = this.gridSize / 2 - 2;
+
+        this.ctx.fillStyle = colorOverride ? colorOverride : (isFood ? '#ff0055' : '#00ff88');
+        if (isFood) this.ctx.shadowColor = '#ff0055';
+
+        this.ctx.beginPath();
+
+        switch (shape) {
+            case 'circle':
+                this.ctx.arc(cx, cy, size, 0, Math.PI * 2);
+                break;
+            case 'triangle':
+                // Pointing up
+                this.ctx.moveTo(cx, cy - size);
+                this.ctx.lineTo(cx + size, cy + size);
+                this.ctx.lineTo(cx - size, cy + size);
+                this.ctx.closePath();
+                break;
+            case 'diamond':
+                this.ctx.moveTo(cx, cy - size);
+                this.ctx.lineTo(cx + size, cy);
+                this.ctx.lineTo(cx, cy + size);
+                this.ctx.lineTo(cx - size, cy);
+                this.ctx.closePath();
+                break;
+            case 'square':
+            default:
+                this.ctx.rect(x * this.gridSize + 1, y * this.gridSize + 1, this.gridSize - 2, this.gridSize - 2);
+                break;
+        }
+
+        this.ctx.fill();
+    }
+
     placeFood() {
-        // Random position ensuring not on snake body
         let validPosition = false;
         while (!validPosition) {
             this.food.x = Math.floor(Math.random() * this.tileCount);
             this.food.y = Math.floor(Math.random() * this.tileCount);
+
+            // Assign Random Shape
+            this.food.shape = this.availableShapes[Math.floor(Math.random() * this.availableShapes.length)];
 
             validPosition = true;
             for (let part of this.snake) {
@@ -181,7 +225,6 @@ class SnakeGame {
 
         const key = event.key;
 
-        // Prevent reversing directly
         if ((key === 'ArrowUp' || key === 'w') && this.velocity.y === 0) {
             this.velocity = { x: 0, y: -1 };
         } else if ((key === 'ArrowDown' || key === 's') && this.velocity.y === 0) {
