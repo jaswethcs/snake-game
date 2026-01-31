@@ -107,11 +107,21 @@ class SnakeGame {
             shape: headParams.shape // Head temporarily inherits shape
         };
 
-        // Check Wall Collision
-        if (newHead.x < 0 || newHead.x >= this.tileCount || newHead.y < 0 || newHead.y >= this.tileCount) {
-            this.gameOver();
-            return;
+        // Wraparound Logic
+        if (newHead.x < 0) {
+            newHead.x = this.tileCount - 1;
+        } else if (newHead.x >= this.tileCount) {
+            newHead.x = 0;
         }
+
+        if (newHead.y < 0) {
+            newHead.y = this.tileCount - 1;
+        } else if (newHead.y >= this.tileCount) {
+            newHead.y = 0;
+        }
+
+        // Removed Wall Collision Game Over check
+
 
         // Check Self Collision
         for (let i = 0; i < this.snake.length; i++) {
